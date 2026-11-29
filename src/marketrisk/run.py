@@ -1,17 +1,39 @@
-"""End-to-end run: python -m marketrisk.run"""
+"""End-to-end run: python -m marketrisk.run
+
+--refresh downloads the prices again. --sample runs offline on synthetic prices
+and writes labelled files to outputs/sample/, leaving results/ untouched.
+"""
 from __future__ import annotations
+
+import argparse
 
 import numpy as np
 import pandas as pd
 
-from . import attribution, backtest, config as cfg, data, models, plots, simulate, stress
+from . import attribution, backtest, config as cfg, data, models, plots, sample, simulate, stress
 
 
-def main(refresh: bool = False) -> None:
-    cfg.TABLES_DIR.mkdir(parents=True, exist_ok=True)
-    cfg.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+def output_paths(synthetic: bool):
+    """(tables dir, figures dir, file-name prefix, figure watermark) for a run."""
+    if synthetic:
+        return cfg.SAMPLE_DIR / "tables", cfg.SAMPLE_DIR / "figures", "synthetic_", sample.LABEL
+    return cfg.TABLES_DIR, cfg.FIGURES_DIR, "", None
 
-    prices, asset_returns = data.load_market_data(refresh)
+
+def main(refresh: bool = False, synthetic: bool = False) -> None:
+    tables_dir, figures_dir, prefix, watermark = output_paths(synthetic)
+    tables_dir.mkdir(parents=True, exist_ok=True)
+    figures_dir.mkdir(parents=True, exist_ok=True)
+    scenarios = cfg.STRESS_SCENARIOS
+
+    if synthetic:
+        print(f"*** {sample.LABEL} ***")
+        # Never written to the price cache, so a later normal run cannot pick it up.
+        prices, asset_returns = data.prepare_market_data(sample.sample_raw_prices())
+        # The windows keep their dates, but nothing historical happens in them here.
+        scenarios = {f"synthetic returns, {a} to {b}": (a, b) for a, b in scenarios.values()}
+    else:
+        prices, asset_returns = data.load_market_data(refresh)
     weights = np.full(len(cfg.TICKERS), 1 / len(cfg.TICKERS))
     port = data.portfolio_returns(asset_returns, weights)
     print(f"{len(port)} daily returns, {port.index[0].date()} to {port.index[-1].date()}, in {cfg.BASE_CCY}")
@@ -27,36 +49,48 @@ def main(refresh: bool = False) -> None:
     cf = models.cornish_fisher_rolling(port)
     cf_results = backtest.backtest_all(port, {"Normal (rolling)": forecasts["Normal (rolling)"],
                                               "Cornish-Fisher (rolling)": cf})
-    cf_results.to_csv(cfg.TABLES_DIR / "cornish_fisher.csv", float_format="%.4f")
+    cf_results.to_csv(tables_dir / f"{prefix}cornish_fisher.csv", float_format="%.4f")
     print("\nCornish-Fisher\n", cf_results.T,
           f"\nDays outside the monotone domain: {int((~cf['monotone']).sum())} of {len(cf)}",
           "\n", cf[["skew", "exkurt"]].describe(), sep="")
 
-    results.to_csv(cfg.TABLES_DIR / "backtest_summary.csv", float_format="%.4f")
-    pd.concat(forecasts, axis=1).to_csv(cfg.TABLES_DIR / "forecasts.csv", float_format="%.6f")
-    garch_params.to_csv(cfg.TABLES_DIR / "garch_parameters.csv", float_format="%.4f")
+    results.to_csv(tables_dir / f"{prefix}backtest_summary.csv", float_format="%.4f")
+    pd.concat(forecasts, axis=1).to_csv(tables_dir / f"{prefix}forecasts.csv", float_format="%.6f")
+    garch_params.to_csv(tables_dir / f"{prefix}garch_parameters.csv", float_format="%.4f")
 
-    scen = stress.historical_scenarios(asset_returns, weights, cfg.STRESS_SCENARIOS)
+    scen = stress.historical_scenarios(asset_returns, weights, scenarios)
     worst = stress.worst_losses(port)
     svar = pd.Series(stress.stressed_var(port), name="value")
     comp_var = attribution.component_var(asset_returns.loc[oos], weights)
     comp_es = attribution.component_es(asset_returns.loc[oos], weights)
-    scen.to_csv(cfg.TABLES_DIR / "stress_scenarios.csv", float_format="%.2f")
-    worst.to_csv(cfg.TABLES_DIR / "worst_losses.csv", float_format="%.2f")
-    svar.to_csv(cfg.TABLES_DIR / "stressed_var.csv")
+    scen.to_csv(tables_dir / f"{prefix}stress_scenarios.csv", float_format="%.2f")
+    worst.to_csv(tables_dir / f"{prefix}worst_losses.csv", float_format="%.2f")
+    svar.to_csv(tables_dir / f"{prefix}stressed_var.csv")
     comp_var.join(comp_es.drop(columns="weight_%")).to_csv(
-        cfg.TABLES_DIR / "risk_contributions.csv", float_format="%.3f")
+        tables_dir / f"{prefix}risk_contributions.csv", float_format="%.3f")
 
-    plots.plot_var_backtests(port, forecasts, cfg.FIGURES_DIR / "var_backtests.png")
-    plots.plot_traffic_light(port, forecasts, cfg.FIGURES_DIR / "traffic_light.png")
-    plots.plot_risk_contributions(comp_var, comp_es, cfg.FIGURES_DIR / "risk_contributions.png")
+    plots.plot_var_backtests(port, forecasts, figures_dir / f"{prefix}var_backtests.png", watermark)
+    plots.plot_traffic_light(port, forecasts, figures_dir / f"{prefix}traffic_light.png", watermark)
+    plots.plot_risk_contributions(comp_var, comp_es,
+                                  figures_dir / f"{prefix}risk_contributions.png", watermark)
 
     pd.set_option("display.width", 200, "display.max_columns", 30)
     print("\nBacktest\n", results.T, "\n\nScenarios\n", scen, "\n\nWorst losses\n", worst,
           "\n\nStressed VaR\n", svar, "\n\nContributions\n", comp_var.join(comp_es.drop(columns="weight_%")),
           "\n\nGARCH params (first, last)\n", garch_params.iloc[[0, -1]], sep="")
+    if synthetic:
+        print(f"\n*** {sample.LABEL} *** written to {tables_dir.parent}")
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python -m marketrisk.run")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--refresh", action="store_true", help="download the prices again")
+    source.add_argument("--sample", action="store_true",
+                        help="run offline on synthetic prices (not market data)")
+    return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
-    import sys
-    main(refresh="--refresh" in sys.argv)
+    args = parse_args()
+    main(refresh=args.refresh, synthetic=args.sample)

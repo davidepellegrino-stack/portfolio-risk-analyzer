@@ -66,7 +66,11 @@ def load_market_data(refresh: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]
         raw = download_prices()
         cfg.DATA_DIR.mkdir(exist_ok=True)
         raw.to_csv(cache)
+    return prepare_market_data(raw)
 
+
+def prepare_market_data(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Raw closes plus EURUSD -> EUR prices on the calendar, and their simple returns."""
     tickers = list(cfg.TICKERS)
     filled = raw.ffill(limit=3)
     eur = to_base_currency(filled[tickers], cfg.TICKERS, filled[cfg.FX_TICKER])

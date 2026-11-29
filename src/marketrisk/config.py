@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 TABLES_DIR = ROOT / "results" / "tables"
 FIGURES_DIR = ROOT / "results" / "figures"
+SAMPLE_DIR = ROOT / "outputs" / "sample"     # synthetic-data runs, ignored by git
 
 # Portfolio: eight large caps, equal weight, reported in EUR.
 # ASML here is the Nasdaq listing, so it is quoted in USD.
