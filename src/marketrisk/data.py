@@ -6,6 +6,8 @@ import pandas as pd
 
 from . import config as cfg
 
+MIN_COVERAGE = 0.90     # share of downloaded rows each series must have
+
 
 def download_prices(start: str = cfg.START_DATE, end: str = cfg.END_DATE) -> pd.DataFrame:
     """Adjusted closes for the portfolio plus EURUSD, straight from Yahoo Finance."""
@@ -13,7 +15,26 @@ def download_prices(start: str = cfg.START_DATE, end: str = cfg.END_DATE) -> pd.
 
     symbols = list(cfg.TICKERS) + [cfg.FX_TICKER]
     raw = yf.download(symbols, start=start, end=end, auto_adjust=True, progress=False)
-    return raw["Close"][symbols]
+    # reindex, not [symbols]: a missing ticker becomes an empty column that
+    # validate_prices can name.
+    return raw["Close"].reindex(columns=symbols)
+
+
+def validate_prices(raw: pd.DataFrame, min_coverage: float = MIN_COVERAGE) -> None:
+    """Fail, naming the tickers, if a download is empty or partly missing.
+
+    yfinance does not raise when one ticker fails: it returns that column as NaN.
+    Coverage is the share of rows with a positive price. It is below 1 for good
+    data too, because the markets have different holidays.
+    """
+    symbols = list(cfg.TICKERS) + [cfg.FX_TICKER]
+    if raw.empty:
+        raise ValueError("no price rows")
+    coverage = (raw.reindex(columns=symbols) > 0).mean()
+    bad = coverage[coverage < min_coverage]
+    if not bad.empty:
+        listed = ", ".join(f"{name} ({share:.0%} of days)" for name, share in bad.items())
+        raise ValueError(f"missing prices for {listed}; at least {min_coverage:.0%} is required")
 
 
 def to_base_currency(prices: pd.DataFrame, currencies: dict[str, str],
@@ -58,12 +79,20 @@ def portfolio_returns(asset_returns: pd.DataFrame, weights: np.ndarray) -> pd.Se
 
 
 def load_market_data(refresh: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """EUR prices and simple returns, cached in data/ after the first download."""
+    """EUR prices and simple returns, cached in data/ after the first download.
+
+    A download is validated before it is cached, and a cache is validated when read.
+    """
     cache = cfg.DATA_DIR / "prices_raw.csv"
     if cache.exists() and not refresh:
         raw = pd.read_csv(cache, index_col=0, parse_dates=True)
+        try:
+            validate_prices(raw)
+        except ValueError as err:
+            raise ValueError(f"bad price cache {cache}: {err}. Run again with --refresh.") from err
     else:
         raw = download_prices()
+        validate_prices(raw)              # before writing: never cache a bad download
         cfg.DATA_DIR.mkdir(exist_ok=True)
         raw.to_csv(cache)
     return prepare_market_data(raw)
