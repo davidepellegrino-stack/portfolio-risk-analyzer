@@ -147,6 +147,20 @@ def es_z2(returns: pd.Series, var: pd.Series, es: pd.Series, alpha: float) -> fl
     return float((returns[hits] / (len(returns) * alpha * es[hits])).sum() + 1.0)
 
 
+def simulate_z2(var: pd.Series, es: pd.Series, alpha: float, sampler: Sampler,
+                n_sim: int = 10_000, seed: int = 0, chunk: int = 1_000,
+                scale: float = 1.0) -> np.ndarray:
+    """Z2 of `n_sim` simulated paths scored against the same VaR and ES forecasts.
+    Returns are drawn from `sampler` and multiplied by `scale` (1 = the model is right)."""
+    v, e = var.to_numpy(), es.to_numpy()
+    rng = np.random.default_rng(seed)
+    sims = []
+    for done in range(0, n_sim, chunk):
+        r = scale * sampler(rng, min(chunk, n_sim - done))
+        sims.append(np.where(r < -v, r / e, 0.0).sum(axis=1) / (len(v) * alpha) + 1.0)
+    return np.concatenate(sims)
+
+
 def es_z2_test(var: pd.Series, es: pd.Series, alpha: float, sampler: Sampler,
                z2_obs: float, n_sim: int = 10_000, seed: int = 0,
                chunk: int = 1_000) -> tuple[float, float]:
@@ -160,15 +174,27 @@ def es_z2_test(var: pd.Series, es: pd.Series, alpha: float, sampler: Sampler,
 
     Returns (p-value, simulated 5% critical value of Z2).
     """
-    v, e = var.to_numpy(), es.to_numpy()
-    rng = np.random.default_rng(seed)
-    sims = []
-    for done in range(0, n_sim, chunk):
-        r = sampler(rng, min(chunk, n_sim - done))
-        sims.append(np.where(r < -v, r / e, 0.0).sum(axis=1) / (len(v) * alpha) + 1.0)
-    z = np.concatenate(sims)
+    z = simulate_z2(var, es, alpha, sampler, n_sim, seed, chunk)
     p = (1 + np.count_nonzero(z <= z2_obs)) / (n_sim + 1)
     return float(p), float(np.quantile(z, 0.05))
+
+
+def es_z2_power(var: pd.Series, es: pd.Series, alpha: float, sampler: Sampler,
+                understatements: tuple[float, ...] = (0.0, 0.05, 0.10, 0.20, 0.30),
+                size: float = 0.05, n_sim: int = 10_000, seed: int = 0) -> dict[float, float]:
+    """Power of the simulated Z2 test against a volatility that is too low.
+
+    Alternative: the forecast volatility is a share u below the true one, so true
+    returns are model draws divided by (1 - u): same shape, wider. Power is the
+    share of such paths with Z2 at or below the `size` quantile of Z2 under H0.
+    The two sets of paths use independent seeds, so u = 0 checks the test's size.
+    """
+    if any(not 0 <= u < 1 for u in understatements):
+        raise ValueError("understatements must be in [0, 1)")
+    crit = np.quantile(simulate_z2(var, es, alpha, sampler, n_sim, seed), size)
+    return {u: float(np.mean(simulate_z2(var, es, alpha, sampler, n_sim, seed + 1,
+                                         scale=1 / (1 - u)) <= crit))
+            for u in understatements}
 
 
 def pinball_loss(returns: pd.Series, var: pd.Series, alpha: float) -> float:

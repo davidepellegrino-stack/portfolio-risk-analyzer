@@ -54,6 +54,13 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
           f"\nDays outside the monotone domain: {int((~cf['monotone']).sum())} of {len(cf)}",
           "\n", cf[["skew", "exkurt"]].describe(), sep="")
 
+    # How large a volatility error would the Z2 test notice on this sample?
+    power = pd.DataFrame({name: backtest.es_z2_power(f["var_975"], f["es_975"], cfg.ES_ALPHA,
+                                                     samplers[name])
+                          for name, f in forecasts.items()}).rename_axis("vol_understatement")
+    power.to_csv(tables_dir / f"{prefix}es_z2_power.csv", float_format="%.4f")
+    print("\nZ2 power (5% test)\n", power.T, sep="")
+
     results.to_csv(tables_dir / f"{prefix}backtest_summary.csv", float_format="%.4f")
     pd.concat(forecasts, axis=1).to_csv(tables_dir / f"{prefix}forecasts.csv", float_format="%.6f")
     garch_params.to_csv(tables_dir / f"{prefix}garch_parameters.csv", float_format="%.4f")

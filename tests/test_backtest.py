@@ -218,3 +218,23 @@ def test_dq_monte_carlo_agrees_with_the_data():
     for hits, low, high in [(paired, 0.0, 0.01), (random, 0.05, 1.0)]:
         dq = backtest.dynamic_quantile(hits, var, 0.01)[0]
         assert low <= backtest.dq_test_mc(var, 0.01, dq, n_sim=999)[0] <= high
+
+
+def test_z2_power_has_the_right_size_and_grows_with_the_volatility_error():
+    idx = pd.RangeIndex(1000)
+    sigma = np.full(len(idx), 0.01)
+    var = pd.Series(models.normal_var(0.025) * sigma, index=idx)
+    es = pd.Series(models.normal_es(0.025) * sigma, index=idx)
+    power = backtest.es_z2_power(var, es, 0.025, simulate.normal_sampler(sigma),
+                                 understatements=(0.0, 0.1, 0.2, 0.3), n_sim=4000)
+    values = list(power.values())
+    assert power[0.0] == pytest.approx(0.05, abs=0.015)      # size, on independent draws
+    assert values == sorted(values)
+    assert power[0.3] > 0.99
+
+
+@pytest.mark.parametrize("bad", [-0.1, 1.0])
+def test_z2_power_rejects_an_impossible_understatement(bad):
+    one = pd.Series([0.02])
+    with pytest.raises(ValueError):
+        backtest.es_z2_power(one, one, 0.025, lambda rng, n: np.zeros((n, 1)), understatements=(bad,))
