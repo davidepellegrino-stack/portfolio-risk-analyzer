@@ -104,4 +104,7 @@ def prepare_market_data(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     filled = raw.ffill(limit=3)
     eur = to_base_currency(filled[tickers], cfg.TICKERS, filled[cfg.FX_TICKER])
     eur = align_calendar(eur, raw[cfg.CALENDAR_TICKER]).dropna()
+    # yfinance names the column index "Ticker" and the CSV cache loses the name:
+    # set it here, so tables have the same header whatever the source.
+    eur = eur.rename_axis(columns="ticker")
     return eur, simple_returns(eur)

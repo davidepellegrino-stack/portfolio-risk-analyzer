@@ -1,4 +1,4 @@
-,weight_%,component_var_%,share_of_var_%,component_es_%,share_of_es_%
+ticker,weight_%,component_var_%,share_of_var_%,component_es_%,share_of_es_%
 AAPL,12.500,0.369,12.717,0.488,13.119
 MSFT,12.500,0.345,11.860,0.409,11.003
 ASML,12.500,0.557,19.182,0.570,15.338

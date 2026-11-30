@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from marketrisk import config as cfg, data, sample
+from marketrisk import attribution, config as cfg, data, sample
 
 
 def test_usd_price_is_divided_by_eurusd():
@@ -79,3 +79,12 @@ def test_holiday_gaps_pass_validation_but_a_truncated_series_does_not():
     raw.iloc[: len(raw) // 3, 1] = np.nan
     with pytest.raises(ValueError, match="MSFT"):
         data.validate_prices(raw)
+
+
+@pytest.mark.parametrize("source_name", ["Ticker", None])   # fresh download, CSV cache
+def test_ticker_header_does_not_depend_on_the_data_source(source_name):
+    raw = sample.sample_raw_prices().rename_axis(columns=source_name)
+    prices, returns = data.prepare_market_data(raw)
+    assert prices.columns.name == returns.columns.name == "ticker"
+    weights = np.full(len(cfg.TICKERS), 1 / len(cfg.TICKERS))
+    assert attribution.component_var(returns, weights).to_csv().startswith("ticker,weight_%,")

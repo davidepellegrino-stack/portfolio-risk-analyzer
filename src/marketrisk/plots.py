@@ -67,6 +67,7 @@ def plot_risk_contributions(comp_var: pd.DataFrame, comp_es: pd.DataFrame, path,
     df = df.sort_values("Share of 97.5% ES (historical)")
     ax = df.plot.barh(figsize=(8, 4.5), color=["#9aa5b1", BLUE, RED], width=0.8)
     ax.set_xlabel("% of portfolio")
+    ax.set_ylabel("")                       # the tick labels are already the tickers
     ax.set_title("Equal weights, unequal risk", loc="left", color=INK)
     ax.legend(frameon=False, loc="lower right")
     ax.figure.tight_layout()
