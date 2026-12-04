@@ -42,7 +42,8 @@ def test_ewma_recursion_by_hand():
 
 
 @pytest.mark.parametrize("model", [models.historical_simulation, models.normal_rolling,
-                                   models.ewma_normal, models.cornish_fisher_rolling])
+                                   models.ewma_normal, models.cornish_fisher_rolling,
+                                   models.ewma_cornish_fisher])
 def test_no_look_ahead(normal_returns, model):
     """Changing returns from day 1500 onwards must not change any forecast up to day 1500."""
     r = normal_returns.iloc[:1600]
@@ -115,3 +116,17 @@ def test_cornish_fisher_monotonicity_matches_a_grid_check(skew, exkurt):
     q = (z + (z**2 - 1) * skew / 6 + (z**3 - 3 * z) * exkurt / 24
          - (2 * z**3 - 5 * z) * skew**2 / 36)
     assert bool(models.cornish_fisher_is_monotone(skew, exkurt)) == bool((np.diff(q) >= 0).all())
+
+
+def test_ewma_cornish_fisher_by_hand(normal_returns):
+    r = normal_returns.iloc[:1100]
+    out = models.ewma_cornish_fisher(r)
+    vol = models.ewma_volatility(r)
+    t = 1050
+    z = (r / vol).iloc[t - 250:t]                     # standardised returns up to t-1
+    row = out.loc[r.index[t]]
+    assert row["skew"] == pytest.approx(z.skew())
+    assert row["exkurt"] == pytest.approx(z.kurt())
+    unit_var, _ = models.cornish_fisher_tail(0.01, z.skew(), z.kurt())
+    assert row["var_99"] == pytest.approx(unit_var * vol.iloc[t])
+    assert out.index.equals(models.ewma_normal(r).index)

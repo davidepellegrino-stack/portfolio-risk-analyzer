@@ -45,14 +45,20 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
 
     samplers = simulate.model_samplers(port, forecasts, garch_params, residuals)
     results = backtest.backtest_all(port, forecasts, samplers)
-    # Side comparison, not one of the five models: rolling normal with a corrected tail.
-    cf = models.cornish_fisher_rolling(port)
-    cf_results = backtest.backtest_all(port, {"Normal (rolling)": forecasts["Normal (rolling)"],
-                                              "Cornish-Fisher (rolling)": cf})
+    # Side comparisons, not among the five models: normal tails corrected on the
+    # same volatility, rolling and EWMA.
+    cf = {"Cornish-Fisher (rolling)": models.cornish_fisher_rolling(port),
+          "Cornish-Fisher (EWMA)": models.ewma_cornish_fisher(port)}
+    cf_results = backtest.backtest_all(port, {
+        "Normal (rolling)": forecasts["Normal (rolling)"],
+        "Cornish-Fisher (rolling)": cf["Cornish-Fisher (rolling)"],
+        "EWMA normal": forecasts["EWMA normal"],
+        "Cornish-Fisher (EWMA)": cf["Cornish-Fisher (EWMA)"]})
     cf_results.to_csv(tables_dir / f"{prefix}cornish_fisher.csv", float_format="%.4f")
-    print("\nCornish-Fisher\n", cf_results.T,
-          f"\nDays outside the monotone domain: {int((~cf['monotone']).sum())} of {len(cf)}",
-          "\n", cf[["skew", "exkurt"]].describe(), sep="")
+    print("\nCornish-Fisher\n", cf_results.T, sep="")
+    for name, f in cf.items():
+        print(f"\n{name}: {int((~f['monotone']).sum())} of {len(f)} days outside the monotone domain",
+              f[["skew", "exkurt"]].describe(), sep="\n")
 
     # How large a volatility error would the Z2 test notice on this sample?
     power = pd.DataFrame({name: backtest.es_z2_power(f["var_975"], f["es_975"], cfg.ES_ALPHA,

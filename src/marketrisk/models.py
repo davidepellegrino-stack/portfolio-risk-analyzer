@@ -87,6 +87,14 @@ def _frame(index, var_99, var_975, es_975) -> pd.DataFrame:
     return pd.DataFrame({"var_99": var_99, "var_975": var_975, "es_975": es_975}, index=index)
 
 
+def _cornish_fisher_frame(sigma: pd.Series, skew: pd.Series, exkurt: pd.Series) -> pd.DataFrame:
+    unit_var_99, _ = cornish_fisher_tail(cfg.VAR_ALPHA, skew, exkurt)
+    unit_var_975, unit_es = cornish_fisher_tail(cfg.ES_ALPHA, skew, exkurt)
+    out = _frame(sigma.index, unit_var_99 * sigma, unit_var_975 * sigma, unit_es * sigma)
+    return out.assign(skew=skew, exkurt=exkurt,
+                      monotone=cornish_fisher_is_monotone(skew, exkurt))
+
+
 # ── 1. Historical simulation ────────────────────────────────────────────────
 
 def historical_simulation(returns: pd.Series, window: int = cfg.HS_WINDOW,
@@ -126,11 +134,7 @@ def cornish_fisher_rolling(returns: pd.Series, window: int = cfg.NORMAL_WINDOW,
     """
     roll = returns.rolling(window)
     sigma, skew, exkurt = (x.shift(1).iloc[start:] for x in (roll.std(), roll.skew(), roll.kurt()))
-    unit_var_99, _ = cornish_fisher_tail(cfg.VAR_ALPHA, skew, exkurt)
-    unit_var_975, unit_es = cornish_fisher_tail(cfg.ES_ALPHA, skew, exkurt)
-    out = _frame(sigma.index, unit_var_99 * sigma, unit_var_975 * sigma, unit_es * sigma)
-    return out.assign(skew=skew, exkurt=exkurt,
-                      monotone=cornish_fisher_is_monotone(skew, exkurt))
+    return _cornish_fisher_frame(sigma, skew, exkurt)
 
 
 # ── 3. EWMA (RiskMetrics) ───────────────────────────────────────────────────
@@ -151,6 +155,19 @@ def ewma_normal(returns: pd.Series, lam: float = cfg.EWMA_LAMBDA,
     sigma = ewma_volatility(returns, lam).iloc[start:]
     return _frame(sigma.index, normal_var(cfg.VAR_ALPHA) * sigma,
                   normal_var(cfg.ES_ALPHA) * sigma, normal_es(cfg.ES_ALPHA) * sigma)
+
+
+def ewma_cornish_fisher(returns: pd.Series, window: int = cfg.NORMAL_WINDOW,
+                        lam: float = cfg.EWMA_LAMBDA, start: int = cfg.BURN_IN) -> pd.DataFrame:
+    """EWMA normal with its tail corrected for the skewness and excess kurtosis of
+    the last `window` standardised returns r / sigma. Same volatility as
+    ewma_normal, so any difference comes from the tail; standardising first keeps
+    changes in volatility out of the moments. Columns as cornish_fisher_rolling.
+    """
+    vol = ewma_volatility(returns, lam)
+    roll = (returns / vol).rolling(window)
+    skew, exkurt = (x.shift(1).iloc[start:] for x in (roll.skew(), roll.kurt()))
+    return _cornish_fisher_frame(vol.iloc[start:], skew, exkurt)
 
 
 # ── 4 and 5. GARCH(1,1)-t and filtered historical simulation ────────────────

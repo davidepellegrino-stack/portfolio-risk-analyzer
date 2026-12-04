@@ -65,19 +65,22 @@ What the table says:
 
 ### Does a Cornish-Fisher correction rescue the normal model?
 
-A common fix for the normal tail is to keep the same volatility and adjust the quantile for the sample skewness and excess kurtosis (here from the same 250 days). It is a side comparison, not one of the five models, so it has no simulated p-values.
+A common fix for the normal tail is to keep the same volatility and adjust the quantile for skewness and excess kurtosis (from the last 250 days). Two side comparisons, not among the five models, so they have no simulated p-values: one on the rolling volatility, one on EWMA, where the moments come from the standardised returns r/σ.
 
-| | Normal | Cornish-Fisher |
-|---|---|---|
-| Exceedances (20.3 expected) | 44 | 26 |
-| Kupiec coverage, p | <0.001 | 0.22 |
-| Christoffersen independence, p | <0.001 | <0.001 |
-| ES test Z2 (97.5%) | −0.65 | −0.10 |
-| Quantile loss, ×10⁻⁴ | 5.41 | 5.10 |
-| FZ0 loss | −3.220 | −3.310 |
-| Average 99% VaR | 2.80% | 3.78% |
+| | Normal | + Cornish-Fisher | EWMA normal | + Cornish-Fisher |
+|---|---|---|---|---|
+| Exceedances (20.3 expected) | 44 | 26 | 44 | 22 |
+| Kupiec coverage, p | <0.001 | 0.22 | <0.001 | 0.70 |
+| Christoffersen independence, p | <0.001 | <0.001 | 0.08 | 0.24 |
+| Dynamic quantile, χ² p | <0.001 | <0.001 | <0.001 | 0.077 |
+| ES test Z2 (97.5%) | −0.65 | −0.10 | −0.65 | −0.06 |
+| Quantile loss, ×10⁻⁴ | 5.41 | 5.10 | 4.40 | 4.32 |
+| FZ0 loss | −3.220 | −3.310 | −3.417 | −3.446 |
+| Average 99% VaR | 2.80% | 3.78% | 2.64% | 3.45% |
 
-Coverage improves a lot and both scoring losses fall, but the exceedances still cluster, because the volatility is the same slow one. The price is an average VaR of 3.78%, well above GARCH-t (2.93%), which has fewer exceedances (24) and lower losses. On 47 of 2,028 days the sample moments fall outside the region where the expansion is monotone, so it is not a valid quantile function on those days; the forecasts are kept as they are (1 of the 26 exceedances falls on such a day). Excess kurtosis reaches 18, far from the near-normal case the expansion is built for.
+On the rolling volatility, coverage improves but the exceedances still cluster, because the volatility is the same slow one. Correcting the tail of the EWMA model addresses both problems: coverage, independence and the dynamic quantile test are not rejected at 5% (the last only narrowly, on one sample). That does not make it the best forecast. Both scoring losses are still worse than for GARCH-t (4.14, −3.480) and filtered HS (4.09, −3.480), and its average VaR (3.45%) is higher than theirs (2.93% and 3.05%).
+
+The sample moments sometimes fall outside the region where the expansion is monotone, so it is not a valid quantile function on those days: 47 of 2,028 days on the rolling volatility (1 of the 26 exceedances) and 30 on EWMA (none of the 22). The forecasts are kept as they are. Excess kurtosis reaches 18 on raw returns and 6 on standardised ones, both far from the near-normal case the expansion is built for.
 
 ## Stress tests
 
@@ -135,7 +138,7 @@ The tests check numbers, not only that the code runs:
 - Kupiec and Christoffersen statistics against hand calculations; the traffic light against the Basel table (4 / 5 / 9 / 10 exceedances).
 - Dynamic quantile: equals the coverage score test with no lags and a flat VaR; catches exceedances two days apart, or tied to the VaR level, that the other tests miss.
 - Student-t ES against numerical integration of the density.
-- No look-ahead: changing future returns leaves every past forecast unchanged, for all five models and the Cornish-Fisher comparison.
+- No look-ahead: changing future returns leaves every past forecast unchanged, for all five models and the Cornish-Fisher comparisons.
 - Cornish-Fisher: normal values when skew and excess kurtosis are zero; the closed-form ES matches numerical integration; the monotonicity check agrees with a grid.
 - On simulated normal data the true model passes every backtest, and an ES forecast cut in half is rejected by Z2.
 - Monte Carlo DQ: p-value bounds and reproducibility; paired exceedances are rejected, randomly placed ones are not.
