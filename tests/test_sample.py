@@ -38,7 +38,7 @@ def test_sample_run_is_offline_labelled_and_leaves_results_alone(tmp_path, monke
     run.main(synthetic=True)
 
     written = [p for p in tmp_path.rglob("*") if p.is_file()]
-    assert len(written) == 12                                  # 9 tables, 3 figures
+    assert len(written) == 14                                  # 11 tables, 3 figures
     assert all(p.is_relative_to(cfg.SAMPLE_DIR) and p.name.startswith("synthetic_")
                for p in written)
     scen = pd.read_csv(cfg.SAMPLE_DIR / "tables" / "synthetic_stress_scenarios.csv")

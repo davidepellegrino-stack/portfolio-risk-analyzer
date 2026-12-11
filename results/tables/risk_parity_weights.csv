@@ -1,0 +1,9 @@
+ticker,weight_% (Equal weight),"share_of_var_% (Equal weight, estimation)","share_of_var_% (Equal weight, out of sample)",weight_% (Risk parity),"share_of_var_% (Risk parity, estimation)","share_of_var_% (Risk parity, out of sample)"
+AAPL,12.500,11.209,12.717,13.573,12.500,14.340
+MSFT,12.500,12.028,11.860,12.787,12.500,12.502
+ASML,12.500,14.439,19.182,10.926,12.500,16.780
+MC.PA,12.500,13.761,13.014,11.357,12.500,11.929
+SAN.PA,12.500,10.576,5.139,14.362,12.500,6.422
+SIE.DE,12.500,12.009,13.962,12.863,12.500,14.607
+BNP.PA,12.500,14.116,13.824,11.134,12.500,12.384
+TTE.PA,12.500,11.863,10.302,12.999,12.500,11.037

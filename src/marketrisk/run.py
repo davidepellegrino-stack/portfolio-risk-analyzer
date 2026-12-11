@@ -10,7 +10,7 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from . import attribution, backtest, config as cfg, data, models, plots, sample, simulate, stress
+from . import allocation, attribution, backtest, config as cfg, data, models, plots, sample, simulate, stress
 
 
 def output_paths(synthetic: bool):
@@ -82,6 +82,11 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     comp_var.join(comp_es.drop(columns="weight_%")).to_csv(
         tables_dir / f"{prefix}risk_contributions.csv", float_format="%.3f")
 
+    # Would risk parity change where the risk sits? Weights from the estimation days only.
+    rp_assets, rp_port = allocation.compare_allocations(asset_returns, cfg.BURN_IN, weights, cfg.VAR_ALPHA)
+    rp_assets.to_csv(tables_dir / f"{prefix}risk_parity_weights.csv", float_format="%.3f")
+    rp_port.to_csv(tables_dir / f"{prefix}risk_parity_portfolio.csv", float_format="%.3f")
+
     plots.plot_var_backtests(port, forecasts, figures_dir / f"{prefix}var_backtests.png", watermark)
     plots.plot_traffic_light(port, forecasts, figures_dir / f"{prefix}traffic_light.png", watermark)
     plots.plot_risk_contributions(comp_var, comp_es,
@@ -89,7 +94,7 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
 
     pd.set_option("display.width", 200, "display.max_columns", 30)
     print("\nBacktest\n", results.T, "\n\nScenarios\n", scen, "\n\nWorst losses\n", worst,
-          "\n\nStressed VaR\n", svar, "\n\nContributions\n", comp_var.join(comp_es.drop(columns="weight_%")),
+          "\n\nStressed VaR\n", svar, "\n\nRisk parity, per asset\n", rp_assets, "\n\nRisk parity, portfolio (out of sample)\n", rp_port, "\n\nContributions\n", comp_var.join(comp_es.drop(columns="weight_%")),
           "\n\nGARCH params (first, last)\n", garch_params.iloc[[0, -1]], sep="")
     if synthetic:
         print(f"\n*** {sample.LABEL} *** written to {tables_dir.parent}")
