@@ -1,0 +1,4 @@
+,daily_vol_%,historical_var_%,worst_day_%,largest_share_of_var_%,smallest_share_of_var_%,annual_one_way_turnover_%
+Equal weight,1.249,3.301,-10.489,19.182,5.139,0.000
+Risk parity (fixed),1.223,3.239,-10.470,16.780,6.422,0.000
+Risk parity (rolling),1.162,3.080,-10.551,13.491,11.705,13.877

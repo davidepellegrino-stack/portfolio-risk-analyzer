@@ -72,3 +72,59 @@ def compare_allocations(asset_returns: pd.DataFrame, n_est: int, equal_weights: 
                       "largest_weight_%": 100 * w.max(),
                       "largest_share_of_var_%": assets[f"share_of_var_% ({name}, out of sample)"].max()}
     return assets, pd.DataFrame(rows).T
+
+
+def rolling_risk_parity(asset_returns: pd.DataFrame, start: int, window: int = 250,
+                        step: int = 60) -> pd.DataFrame:
+    """Risk-parity target weights for each day from row `start`, re-estimated every `step` days.
+
+    The weights of day t use the `window` returns ending on day t-1 or earlier.
+    """
+    if not 0 < window <= start < len(asset_returns) or step < 1:
+        raise ValueError("need 0 < window <= start < number of days, and step >= 1")
+    dates = asset_returns.index[start:]
+    weights = np.empty((len(dates), asset_returns.shape[1]))
+    for i in range(0, len(dates), step):
+        past = asset_returns.iloc[start + i - window:start + i]
+        weights[i:i + step] = risk_parity_weights(past.cov().to_numpy())
+    return pd.DataFrame(weights, index=dates, columns=asset_returns.columns)
+
+
+def turnover(weights: pd.DataFrame, step: int) -> pd.Series:
+    """One-way turnover, 0.5 * sum |w_new - w_old|, at each re-estimation after the first."""
+    targets = weights.iloc[::step]
+    return 0.5 * targets.diff().iloc[1:].abs().sum(axis=1)
+
+
+def compare_rebalancing(asset_returns: pd.DataFrame, n_est: int, equal_weights: np.ndarray,
+                        alpha: float = 0.01, window: int = 250,
+                        step: int = 60) -> tuple[pd.DataFrame, pd.Series]:
+    """Equal weight, fixed risk parity and rolling risk parity on the days after n_est.
+
+    Returns (per-portfolio table, rolling portfolio returns). The series also covers
+    the first n_est days, at the fixed risk-parity weights, so that the VaR models
+    have a history to estimate on. Turnover counts changes of target weights only,
+    not the daily trades that hold a target constant.
+    """
+    oos = asset_returns.iloc[n_est:]
+    fixed = risk_parity_weights(asset_returns.iloc[:n_est].cov().to_numpy())
+    rolling = rolling_risk_parity(asset_returns, n_est, window, step)
+    book = {"Equal weight": np.asarray(equal_weights, dtype=float),
+            "Risk parity (fixed)": fixed,
+            "Risk parity (rolling)": rolling.to_numpy()}
+    rows = {}
+    for name, w in book.items():
+        contrib = oos * w                                 # daily P&L of each position
+        port = contrib.sum(axis=1)
+        share = contrib.apply(lambda c: c.cov(port)) / port.var()
+        rows[name] = {"daily_vol_%": 100 * port.std(),
+                      "historical_var_%": -100 * port.quantile(alpha),
+                      "worst_day_%": 100 * port.min(),
+                      "largest_share_of_var_%": 100 * share.max(),
+                      "smallest_share_of_var_%": 100 * share.min(),
+                      "annual_one_way_turnover_%": 0.0}
+    trades = turnover(rolling, step)
+    if len(trades):
+        rows["Risk parity (rolling)"]["annual_one_way_turnover_%"] = 100 * trades.mean() * 252 / step
+    series = pd.concat([asset_returns.iloc[:n_est] @ fixed, (oos * rolling).sum(axis=1)])
+    return pd.DataFrame(rows).T, series

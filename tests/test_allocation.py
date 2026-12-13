@@ -82,3 +82,41 @@ def test_risk_parity_shares_match_component_var(three_assets):
     w = assets["weight_% (Risk parity)"].to_numpy() / 100
     direct = attribution.component_var(three_assets.iloc[600:], w)["share_of_var_%"]
     assert np.allclose(direct, assets["share_of_var_% (Risk parity, out of sample)"])
+
+
+def test_rolling_weights_use_only_past_days_and_change_every_step(three_assets):
+    w = allocation.rolling_risk_parity(three_assets, 600, window=250, step=60)
+    assert w.index.equals(three_assets.index[600:])
+    assert np.allclose(w.sum(axis=1), 1) and (w > 0).all().all()
+    first = allocation.risk_parity_weights(three_assets.iloc[350:600].cov().to_numpy())
+    second = allocation.risk_parity_weights(three_assets.iloc[410:660].cov().to_numpy())
+    assert np.allclose(w.iloc[:60], first) and np.allclose(w.iloc[60], second)
+    changed = three_assets.copy()
+    changed.iloc[660:] *= np.array([5.0, 1.0, 1.0])       # a different future
+    after = allocation.rolling_risk_parity(changed, 600, window=250, step=60)
+    assert np.allclose(w.iloc[:120], after.iloc[:120])
+    assert not np.allclose(w.iloc[120], after.iloc[120])
+
+
+def test_turnover_is_half_the_absolute_weight_change():
+    w = pd.DataFrame([[0.5, 0.5]] * 2 + [[0.7, 0.3]] * 2 + [[0.6, 0.4]], columns=["A", "B"])
+    assert allocation.turnover(w, step=2).tolist() == pytest.approx([0.2, 0.1])
+
+
+def test_compare_rebalancing_matches_the_fixed_comparison(three_assets):
+    ew = np.full(3, 1 / 3)
+    port, series = allocation.compare_rebalancing(three_assets, 600, ew)
+    _, fixed = allocation.compare_allocations(three_assets, 600, ew)
+    for col in ("daily_vol_%", "historical_var_%", "worst_day_%", "largest_share_of_var_%"):
+        assert port.loc["Equal weight", col] == pytest.approx(fixed.loc["Equal weight", col])
+        assert port.loc["Risk parity (fixed)", col] == pytest.approx(fixed.loc["Risk parity", col])
+    assert port["annual_one_way_turnover_%"].iloc[:2].eq(0).all()
+    assert port.loc["Risk parity (rolling)", "annual_one_way_turnover_%"] > 0
+    assert series.index.equals(three_assets.index)
+    weights = allocation.rolling_risk_parity(three_assets, 600)
+    assert np.allclose(series.iloc[600:], (three_assets.iloc[600:] * weights).sum(axis=1))
+
+
+def test_rolling_weights_reject_a_window_longer_than_the_history(three_assets):
+    with pytest.raises(ValueError, match="window"):
+        allocation.rolling_risk_parity(three_assets, 100, window=250)

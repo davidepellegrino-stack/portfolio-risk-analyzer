@@ -32,6 +32,8 @@ NORMAL_WINDOW = 250             # rolling-sigma look-back
 EWMA_LAMBDA = 0.94              # RiskMetrics daily decay
 GARCH_WINDOW = 1000             # rolling window for GARCH estimation
 GARCH_REFIT = 20                # re-estimate GARCH parameters every 20 trading days
+ERC_WINDOW = 250                # covariance look-back for rolling risk parity
+ERC_STEP = 60                   # re-estimate the risk-parity weights every 60 trading days
 
 # Historical stress windows (inclusive dates).
 STRESS_SCENARIOS = {

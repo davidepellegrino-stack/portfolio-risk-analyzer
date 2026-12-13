@@ -87,6 +87,14 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     rp_assets.to_csv(tables_dir / f"{prefix}risk_parity_weights.csv", float_format="%.3f")
     rp_port.to_csv(tables_dir / f"{prefix}risk_parity_portfolio.csv", float_format="%.3f")
 
+    # The same idea with the weights re-estimated, and its VaR backtest through the five models.
+    roll_port, roll_series = allocation.compare_rebalancing(
+        asset_returns, cfg.BURN_IN, weights, cfg.VAR_ALPHA, cfg.ERC_WINDOW, cfg.ERC_STEP)
+    roll_backtest = backtest.backtest_all(roll_series, models.run_all(roll_series)[0])
+    roll_port.to_csv(tables_dir / f"{prefix}risk_parity_rolling.csv", float_format="%.3f")
+    roll_backtest.to_csv(tables_dir / f"{prefix}risk_parity_rolling_backtest.csv", float_format="%.4f")
+    print("\nRolling risk parity\n", roll_port.T, "\n\n", roll_backtest.T, sep="")
+
     plots.plot_var_backtests(port, forecasts, figures_dir / f"{prefix}var_backtests.png", watermark)
     plots.plot_traffic_light(port, forecasts, figures_dir / f"{prefix}traffic_light.png", watermark)
     plots.plot_risk_contributions(comp_var, comp_es,
