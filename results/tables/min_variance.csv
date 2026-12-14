@@ -1,0 +1,6 @@
+,daily_vol_%,historical_var_%,worst_day_%,largest_weight_%,mean_assets_held,annual_one_way_turnover_%
+Equal weight,1.249,3.301,-10.489,12.500,8.000,0.000
+Risk parity (fixed),1.223,3.239,-10.470,14.362,8.000,0.000
+Risk parity (rolling),1.162,3.080,-10.551,25.530,8.000,13.877
+Minimum variance (fixed),1.107,3.041,-10.427,28.145,8.000,0.000
+Minimum variance (rolling),1.098,3.041,-10.992,68.642,6.136,52.376

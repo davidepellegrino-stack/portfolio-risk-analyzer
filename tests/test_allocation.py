@@ -120,3 +120,29 @@ def test_compare_rebalancing_matches_the_fixed_comparison(three_assets):
 def test_rolling_weights_reject_a_window_longer_than_the_history(three_assets):
     with pytest.raises(ValueError, match="window"):
         allocation.rolling_risk_parity(three_assets, 100, window=250)
+
+
+def test_min_variance_two_assets_closed_form_and_corner_solution():
+    s1, s2, rho = 0.01, 0.02, 0.2
+    cov = np.array([[s1**2, rho * s1 * s2], [rho * s1 * s2, s2**2]])
+    w1 = (s2**2 - rho * s1 * s2) / (s1**2 + s2**2 - 2 * rho * s1 * s2)
+    assert allocation.min_variance_weights(cov)[0] == pytest.approx(w1, abs=1e-6)
+    # rho > s1 / s2: the unconstrained solution shorts asset 2, long-only holds none of it
+    cov = np.array([[s1**2, 0.9 * s1 * s2], [0.9 * s1 * s2, s2**2]])
+    assert np.allclose(allocation.min_variance_weights(cov), [1.0, 0.0], atol=1e-6)
+
+
+def test_min_variance_has_the_lowest_variance_of_the_three():
+    cov = random_cov(6, seed=4)
+    mv = allocation.min_variance_weights(cov)
+    for other in (allocation.risk_parity_weights(cov), np.full(6, 1 / 6)):
+        assert mv @ cov @ mv <= other @ cov @ other + 1e-12
+
+
+def test_compare_min_variance_reuses_the_risk_parity_figures(three_assets):
+    eq = np.full(3, 1 / 3)
+    t = allocation.compare_min_variance(three_assets, 500, eq, window=100, step=50)
+    ref, _ = allocation.compare_rebalancing(three_assets, 500, eq, window=100, step=50)
+    for name in ("Equal weight", "Risk parity (fixed)", "Risk parity (rolling)"):
+        assert t.loc[name, "daily_vol_%"] == pytest.approx(ref.loc[name, "daily_vol_%"])
+        assert t.loc[name, "annual_one_way_turnover_%"] == pytest.approx(ref.loc[name, "annual_one_way_turnover_%"])

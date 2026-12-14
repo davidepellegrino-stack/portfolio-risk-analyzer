@@ -95,6 +95,12 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     roll_backtest.to_csv(tables_dir / f"{prefix}risk_parity_rolling_backtest.csv", float_format="%.4f")
     print("\nRolling risk parity\n", roll_port.T, "\n\n", roll_backtest.T, sep="")
 
+    # Minimum variance: the other covariance-only allocation, to see what risk parity gives up.
+    minvar = allocation.compare_min_variance(
+        asset_returns, cfg.BURN_IN, weights, cfg.VAR_ALPHA, cfg.ERC_WINDOW, cfg.ERC_STEP)
+    minvar.to_csv(tables_dir / f"{prefix}min_variance.csv", float_format="%.3f")
+    print("\nMinimum variance (out of sample)\n", minvar.T, sep="")
+
     plots.plot_var_backtests(port, forecasts, figures_dir / f"{prefix}var_backtests.png", watermark)
     plots.plot_traffic_light(port, forecasts, figures_dir / f"{prefix}traffic_light.png", watermark)
     plots.plot_risk_contributions(comp_var, comp_es,

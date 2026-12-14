@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+from scipy import optimize, stats
 
 from . import attribution
 
@@ -37,6 +37,22 @@ def risk_parity_weights(cov, tol: float = 1e-12, max_iter: int = 100) -> np.ndar
             t /= 2
         y = y - t * step
     return y / y.sum()
+
+
+def min_variance_weights(cov) -> np.ndarray:
+    """Long-only, fully invested weights with the smallest variance (SLSQP)."""
+    cov = np.asarray(cov, dtype=float)
+    n = cov.shape[0]
+    scaled = cov / np.diag(cov).mean()          # daily variances are too small for the default tolerance
+    res = optimize.minimize(
+        lambda w: w @ scaled @ w, np.full(n, 1 / n), jac=lambda w: 2 * scaled @ w,
+        method="SLSQP", bounds=[(0.0, 1.0)] * n,
+        constraints={"type": "eq", "fun": lambda w: w.sum() - 1, "jac": lambda w: np.ones(n)},
+        options={"ftol": 1e-14, "maxiter": 500})
+    if not res.success:
+        raise RuntimeError(f"minimum-variance optimisation failed: {res.message}")
+    w = np.clip(res.x, 0.0, None)
+    return w / w.sum()
 
 
 def compare_allocations(asset_returns: pd.DataFrame, n_est: int, equal_weights: np.ndarray,
@@ -75,8 +91,8 @@ def compare_allocations(asset_returns: pd.DataFrame, n_est: int, equal_weights: 
 
 
 def rolling_risk_parity(asset_returns: pd.DataFrame, start: int, window: int = 250,
-                        step: int = 60) -> pd.DataFrame:
-    """Risk-parity target weights for each day from row `start`, re-estimated every `step` days.
+                        step: int = 60, solver=risk_parity_weights) -> pd.DataFrame:
+    """Risk-parity (or `solver`) target weights for each day from row `start`, re-estimated every `step` days.
 
     The weights of day t use the `window` returns ending on day t-1 or earlier.
     """
@@ -86,7 +102,7 @@ def rolling_risk_parity(asset_returns: pd.DataFrame, start: int, window: int = 2
     weights = np.empty((len(dates), asset_returns.shape[1]))
     for i in range(0, len(dates), step):
         past = asset_returns.iloc[start + i - window:start + i]
-        weights[i:i + step] = risk_parity_weights(past.cov().to_numpy())
+        weights[i:i + step] = solver(past.cov().to_numpy())
     return pd.DataFrame(weights, index=dates, columns=asset_returns.columns)
 
 
@@ -128,3 +144,33 @@ def compare_rebalancing(asset_returns: pd.DataFrame, n_est: int, equal_weights: 
         rows["Risk parity (rolling)"]["annual_one_way_turnover_%"] = 100 * trades.mean() * 252 / step
     series = pd.concat([asset_returns.iloc[:n_est] @ fixed, (oos * rolling).sum(axis=1)])
     return pd.DataFrame(rows).T, series
+
+
+def compare_min_variance(asset_returns: pd.DataFrame, n_est: int, equal_weights: np.ndarray,
+                         alpha: float = 0.01, window: int = 250, step: int = 60) -> pd.DataFrame:
+    """Minimum variance against equal weight and risk parity on the days after n_est.
+
+    Fixed weights are set on the first n_est days; rolling ones are re-estimated every
+    `step` days on the previous `window` days. No transaction costs.
+    """
+    oos = asset_returns.iloc[n_est:]
+    est_cov = asset_returns.iloc[:n_est].cov().to_numpy()
+    book = {"Equal weight": np.asarray(equal_weights, dtype=float)}
+    trades = {}
+    for label, solver in (("Risk parity", risk_parity_weights), ("Minimum variance", min_variance_weights)):
+        book[f"{label} (fixed)"] = solver(est_cov)
+        rolling = rolling_risk_parity(asset_returns, n_est, window, step, solver)
+        book[f"{label} (rolling)"] = rolling.to_numpy()
+        trades[f"{label} (rolling)"] = turnover(rolling, step)
+    rows = {}
+    for name, w in book.items():
+        w = np.broadcast_to(w, oos.shape)
+        port = (oos * w).sum(axis=1)
+        t = trades.get(name)
+        rows[name] = {"daily_vol_%": 100 * port.std(),
+                      "historical_var_%": -100 * port.quantile(alpha),
+                      "worst_day_%": 100 * port.min(),
+                      "largest_weight_%": 100 * w.max(),
+                      "mean_assets_held": float((w > 1e-4).sum(axis=1).mean()),
+                      "annual_one_way_turnover_%": 0.0 if t is None or not len(t) else 100 * t.mean() * 252 / step}
+    return pd.DataFrame(rows).T
