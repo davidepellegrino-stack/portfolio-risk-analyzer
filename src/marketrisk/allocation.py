@@ -212,3 +212,25 @@ def compare_costs(asset_returns: pd.DataFrame, n_est: int, equal_weights: np.nda
                       "cost_bps_per_side": cost_bps,
                       "annual_cost_drag_bps": 2 * annual * cost_bps}
     return pd.DataFrame(rows).T
+
+
+def window_sensitivity(asset_returns: pd.DataFrame, n_est: int, windows=(125, 250, 500),
+                       steps=(20, 60, 120), alpha: float = 0.01) -> pd.DataFrame:
+    """Rolling risk parity and minimum variance for each look-back and re-estimation step.
+
+    Every cell uses the same out-of-sample days (after n_est). Turnover includes
+    the daily trades back to target.
+    """
+    oos = asset_returns.iloc[n_est:]
+    rows = []
+    for label, solver in (("Risk parity", risk_parity_weights), ("Minimum variance", min_variance_weights)):
+        for window in windows:
+            for step in steps:
+                w = rolling_risk_parity(asset_returns, n_est, window, step, solver)
+                port = (oos * w).sum(axis=1)
+                rows.append({"allocation": label, "window": window, "step": step,
+                             "daily_vol_%": 100 * port.std(),
+                             "historical_var_%": -100 * port.quantile(alpha),
+                             "worst_day_%": 100 * port.min(),
+                             "annual_one_way_turnover_%": 100 * 252 * traded_weights(oos, w).mean()})
+    return pd.DataFrame(rows).set_index(["allocation", "window", "step"])

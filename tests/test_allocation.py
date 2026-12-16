@@ -164,3 +164,16 @@ def test_cost_drag_is_twice_one_way_turnover_times_the_rate(three_assets):
     table = allocation.compare_costs(three_assets, 500, np.full(3, 1 / 3), cost_bps=10)
     assert np.allclose(table["annual_cost_drag_bps"], 0.2 * table["annual_one_way_turnover_%"])
     assert (table["annual_one_way_turnover_%"] > 0).all()     # even fixed weights trade every day
+
+
+def test_window_sensitivity_cell_matches_a_direct_run(three_assets):
+    grid = allocation.window_sensitivity(three_assets, 500, windows=(100, 250), steps=(60,))
+    assert len(grid) == 4                                     # 2 allocations x 2 windows x 1 step
+    w = allocation.rolling_risk_parity(three_assets, 500, 250, 60)
+    port = (three_assets.iloc[500:] * w).sum(axis=1)
+    assert grid.loc[("Risk parity", 250, 60), "daily_vol_%"] == pytest.approx(100 * port.std())
+
+
+def test_window_sensitivity_rejects_a_window_longer_than_the_estimation_sample(three_assets):
+    with pytest.raises(ValueError, match="window"):
+        allocation.window_sensitivity(three_assets, 500, windows=(600,), steps=(60,))

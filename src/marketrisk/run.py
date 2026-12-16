@@ -107,6 +107,11 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     costs.to_csv(tables_dir / f"{prefix}transaction_costs.csv", float_format="%.3f")
     print("\nTransaction costs (out of sample)\n", costs.T, sep="")
 
+    # Do the rolling results depend on the 250 / 60 day choice?
+    sens = allocation.window_sensitivity(asset_returns, cfg.BURN_IN, alpha=cfg.VAR_ALPHA)
+    sens.to_csv(tables_dir / f"{prefix}window_sensitivity.csv", float_format="%.3f")
+    print("\nWindow sensitivity\n", sens, sep="")
+
     plots.plot_var_backtests(port, forecasts, figures_dir / f"{prefix}var_backtests.png", watermark)
     plots.plot_traffic_light(port, forecasts, figures_dir / f"{prefix}traffic_light.png", watermark)
     plots.plot_risk_contributions(comp_var, comp_es,
