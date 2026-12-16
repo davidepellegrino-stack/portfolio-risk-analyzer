@@ -146,3 +146,21 @@ def test_compare_min_variance_reuses_the_risk_parity_figures(three_assets):
     for name in ("Equal weight", "Risk parity (fixed)", "Risk parity (rolling)"):
         assert t.loc[name, "daily_vol_%"] == pytest.approx(ref.loc[name, "daily_vol_%"])
         assert t.loc[name, "annual_one_way_turnover_%"] == pytest.approx(ref.loc[name, "annual_one_way_turnover_%"])
+
+
+def test_traded_weights_by_hand_for_two_assets():
+    returns = pd.DataFrame([[0.10, -0.10], [0.0, 0.0]], columns=["a", "b"])
+    # 50/50 drifts to 55/45, so 5% of the book is traded back.
+    assert allocation.traded_weights(returns, [0.5, 0.5]).tolist() == pytest.approx([0.05])
+
+
+def test_no_drift_trades_when_all_assets_move_together_and_target_changes_are_counted():
+    returns = pd.DataFrame(0.02, index=range(3), columns=["a", "b"])
+    targets = np.array([[0.5, 0.5], [0.5, 0.5], [0.8, 0.2]])
+    assert allocation.traded_weights(returns, targets).tolist() == pytest.approx([0.0, 0.3])
+
+
+def test_cost_drag_is_twice_one_way_turnover_times_the_rate(three_assets):
+    table = allocation.compare_costs(three_assets, 500, np.full(3, 1 / 3), cost_bps=10)
+    assert np.allclose(table["annual_cost_drag_bps"], 0.2 * table["annual_one_way_turnover_%"])
+    assert (table["annual_one_way_turnover_%"] > 0).all()     # even fixed weights trade every day

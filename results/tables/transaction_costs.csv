@@ -1,0 +1,6 @@
+,annual_one_way_turnover_%,cost_bps_per_side,annual_cost_drag_bps
+Equal weight,136.210,10.000,27.242
+Risk parity (fixed),135.281,10.000,27.056
+Risk parity (rolling),144.322,10.000,28.864
+Minimum variance (fixed),125.886,10.000,25.177
+Minimum variance (rolling),162.318,10.000,32.464

@@ -174,3 +174,41 @@ def compare_min_variance(asset_returns: pd.DataFrame, n_est: int, equal_weights:
                       "mean_assets_held": float((w > 1e-4).sum(axis=1).mean()),
                       "annual_one_way_turnover_%": 0.0 if t is None or not len(t) else 100 * t.mean() * 252 / step}
     return pd.DataFrame(rows).T
+
+
+def traded_weights(asset_returns: pd.DataFrame, weights) -> pd.Series:
+    """One-way turnover needed at each close to get from the drifted book to the next target.
+
+    `weights` are the targets held on each day (rows of `asset_returns`), or one
+    constant vector. Over day t the positions drift to w_t (1 + r_t) / (1 + w_t' r_t);
+    the trade at that close is 0.5 * sum |w_{t+1} - drifted_t|. It covers both the
+    daily rebalancing and the changes of target.
+    """
+    w = pd.DataFrame(np.broadcast_to(weights, asset_returns.shape),
+                     index=asset_returns.index, columns=asset_returns.columns)
+    grown = w * (1 + asset_returns)
+    drifted = grown.div(grown.sum(axis=1), axis=0)        # weights sum to one, so the sum is 1 + w'r
+    return (0.5 * (w.shift(-1) - drifted).abs().sum(axis=1)).iloc[:-1]
+
+
+def compare_costs(asset_returns: pd.DataFrame, n_est: int, equal_weights: np.ndarray,
+                  cost_bps: float = 10.0, window: int = 250, step: int = 60) -> pd.DataFrame:
+    """Annual turnover and transaction-cost drag of each allocation on the days after n_est.
+
+    `cost_bps` is charged on the value of every purchase and every sale, so a
+    one-way turnover u costs 2 * u * cost_bps. The first purchase of the book is
+    left out: every allocation pays it once.
+    """
+    oos = asset_returns.iloc[n_est:]
+    est_cov = asset_returns.iloc[:n_est].cov().to_numpy()
+    book = {"Equal weight": np.asarray(equal_weights, dtype=float)}
+    for label, solver in (("Risk parity", risk_parity_weights), ("Minimum variance", min_variance_weights)):
+        book[f"{label} (fixed)"] = solver(est_cov)
+        book[f"{label} (rolling)"] = rolling_risk_parity(asset_returns, n_est, window, step, solver).to_numpy()
+    rows = {}
+    for name, w in book.items():
+        annual = 252 * traded_weights(oos, w).mean()
+        rows[name] = {"annual_one_way_turnover_%": 100 * annual,
+                      "cost_bps_per_side": cost_bps,
+                      "annual_cost_drag_bps": 2 * annual * cost_bps}
+    return pd.DataFrame(rows).T

@@ -101,6 +101,12 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     minvar.to_csv(tables_dir / f"{prefix}min_variance.csv", float_format="%.3f")
     print("\nMinimum variance (out of sample)\n", minvar.T, sep="")
 
+    # What the trading behind each allocation costs, daily rebalancing included.
+    costs = allocation.compare_costs(
+        asset_returns, cfg.BURN_IN, weights, cfg.COST_BPS, cfg.ERC_WINDOW, cfg.ERC_STEP)
+    costs.to_csv(tables_dir / f"{prefix}transaction_costs.csv", float_format="%.3f")
+    print("\nTransaction costs (out of sample)\n", costs.T, sep="")
+
     plots.plot_var_backtests(port, forecasts, figures_dir / f"{prefix}var_backtests.png", watermark)
     plots.plot_traffic_light(port, forecasts, figures_dir / f"{prefix}traffic_light.png", watermark)
     plots.plot_risk_contributions(comp_var, comp_es,
