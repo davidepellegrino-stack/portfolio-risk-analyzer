@@ -39,6 +39,84 @@ def risk_parity_weights(cov, tol: float = 1e-12, max_iter: int = 100) -> np.ndar
     return y / y.sum()
 
 
+def tail_risk_parity_weights(asset_returns, alpha: float = 0.025, tol: float = 1e-10,
+                             max_iter: int = 100) -> np.ndarray:
+    """Long-only weights with equal contributions to historical ES (tail risk parity).
+
+    Expected shortfall is convex and homogeneous of degree 1, so the same argument
+    as for variance applies: minimise ES(y) - (1/n) * sum(log y_i) and rescale.
+    ES is written as in Rockafellar and Uryasev (2000),
+        ES(y) = min_t  t + mean(max(-r'y - t, 0)) / alpha.
+    With a finite sample that function has kinks, so max(x, 0) is replaced by
+    h * log(1 + exp(x / h)), and h is shrunk in steps (damped Newton for each h).
+    Contributions are therefore equal up to the granularity of the tail days.
+    """
+    r = np.asarray(asset_returns, dtype=float)
+    if r.ndim != 2 or not np.isfinite(r).all():
+        raise ValueError("asset_returns must be a finite (days x assets) array")
+    m, n = r.shape
+    if not 0 < alpha < 1 or m * alpha < n:
+        raise ValueError("need 0 < alpha < 1 and at least one tail day per asset")
+    scale = r.std()                                   # work in units of daily volatility
+    x = np.column_stack([-r / scale, -np.ones(m)])    # loss minus t, linear in z = (y, t)
+
+    def value(z, h):
+        if np.any(z[:n] <= 0):
+            return np.inf
+        return z[n] + h * np.logaddexp(0.0, x @ z / h).sum() / (alpha * m) - np.log(z[:n]).mean()
+
+    z = np.append(np.full(n, 0.5), 1.0)
+    for h in (0.3, 0.1, 0.03, 0.01, 0.003):
+        for _ in range(max_iter):
+            p = 0.5 * (1 + np.tanh(x @ z / (2 * h)))  # smoothed tail indicator
+            grad = x.T @ p / (alpha * m)
+            grad[n] += 1
+            grad[:n] -= 1 / (n * z[:n])
+            hess = (x.T * (p * (1 - p))) @ x / (alpha * m * h)
+            hess[np.diag_indices(n)] += 1 / (n * z[:n] ** 2)
+            hess[n, n] += 1e-10                       # t is unidentified if no day is near it
+            step = np.linalg.solve(hess, grad)
+            decrease = grad @ step
+            if decrease < tol:
+                break
+            t, f0 = 1.0, value(z, h)
+            while value(z - t * step, h) > f0 - 0.25 * t * decrease:
+                t /= 2
+                if t < 1e-12:
+                    raise RuntimeError("tail risk parity: line search failed")
+            z = z - t * step
+        else:
+            raise RuntimeError("tail risk parity did not converge")
+    return z[:n] / z[:n].sum()
+
+
+def compare_tail_parity(asset_returns: pd.DataFrame, n_est: int, equal_weights: np.ndarray,
+                        es_alpha: float = 0.025, var_alpha: float = 0.01) -> pd.DataFrame:
+    """Equal weight, variance parity and ES parity, weights set on the first n_est days.
+
+    One column per portfolio: weights, the largest and smallest share of historical
+    ES on the estimation and out-of-sample days, and realised out-of-sample risk.
+    """
+    est, oos = asset_returns.iloc[:n_est], asset_returns.iloc[n_est:]
+    book = {"Equal weight": np.asarray(equal_weights, dtype=float),
+            "Risk parity (variance)": risk_parity_weights(est.cov().to_numpy()),
+            "Risk parity (ES)": tail_risk_parity_weights(est, es_alpha)}
+    out = {}
+    for name, w in book.items():
+        col = {f"weight_% {asset}": 100 * x for asset, x in zip(asset_returns.columns, w)}
+        for label, sample in (("estimation", est), ("out of sample", oos)):
+            share = attribution.component_es(sample, w, es_alpha)["share_of_es_%"]
+            col[f"largest_share_of_es_% ({label})"] = share.max()
+            col[f"smallest_share_of_es_% ({label})"] = share.min()
+        port = oos @ w
+        col["daily_vol_%"] = 100 * port.std()
+        col["historical_var_%"] = -100 * port.quantile(var_alpha)
+        col["historical_es_%"] = -100 * port[port <= port.quantile(es_alpha)].mean()
+        col["worst_day_%"] = 100 * port.min()
+        out[name] = col
+    return pd.DataFrame(out)
+
+
 def min_variance_weights(cov) -> np.ndarray:
     """Long-only, fully invested weights with the smallest variance (SLSQP)."""
     cov = np.asarray(cov, dtype=float)

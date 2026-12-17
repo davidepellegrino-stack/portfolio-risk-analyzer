@@ -87,6 +87,12 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     rp_assets.to_csv(tables_dir / f"{prefix}risk_parity_weights.csv", float_format="%.3f")
     rp_port.to_csv(tables_dir / f"{prefix}risk_parity_portfolio.csv", float_format="%.3f")
 
+    # Parity in the tail instead of in variance.
+    tail = allocation.compare_tail_parity(
+        asset_returns, cfg.BURN_IN, weights, cfg.ES_ALPHA, cfg.VAR_ALPHA)
+    tail.to_csv(tables_dir / f"{prefix}tail_risk_parity.csv", float_format="%.3f")
+    print("\nTail risk parity\n", tail, sep="")
+
     # The same idea with the weights re-estimated, and its VaR backtest through the five models.
     roll_port, roll_series = allocation.compare_rebalancing(
         asset_returns, cfg.BURN_IN, weights, cfg.VAR_ALPHA, cfg.ERC_WINDOW, cfg.ERC_STEP)

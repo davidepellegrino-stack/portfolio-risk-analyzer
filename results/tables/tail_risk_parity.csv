@@ -1,0 +1,17 @@
+,Equal weight,Risk parity (variance),Risk parity (ES)
+weight_% AAPL,12.500,13.573,12.922
+weight_% MSFT,12.500,12.787,12.385
+weight_% ASML,12.500,10.926,10.978
+weight_% MC.PA,12.500,11.357,12.298
+weight_% SAN.PA,12.500,14.362,14.975
+weight_% SIE.DE,12.500,12.863,12.992
+weight_% BNP.PA,12.500,11.134,10.128
+weight_% TTE.PA,12.500,12.999,13.322
+largest_share_of_es_% (estimation),15.226,13.688,12.557
+smallest_share_of_es_% (estimation),10.275,11.459,12.450
+largest_share_of_es_% (out of sample),15.641,14.547,14.239
+smallest_share_of_es_% (out of sample),5.357,7.586,7.955
+daily_vol_%,1.249,1.223,1.218
+historical_var_%,3.301,3.239,3.201
+historical_es_%,3.718,3.658,3.640
+worst_day_%,-10.489,-10.470,-10.439

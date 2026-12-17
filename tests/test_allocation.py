@@ -177,3 +177,48 @@ def test_window_sensitivity_cell_matches_a_direct_run(three_assets):
 def test_window_sensitivity_rejects_a_window_longer_than_the_estimation_sample(three_assets):
     with pytest.raises(ValueError, match="window"):
         allocation.window_sensitivity(three_assets, 500, windows=(600,), steps=(60,))
+
+
+def fat_tailed_returns(m=4000, n=4, seed=5):
+    rng = np.random.default_rng(seed)
+    common = rng.standard_t(4, size=(m, 1))
+    return pd.DataFrame(0.01 * (0.6 * common + rng.standard_t(4, size=(m, n)) * np.arange(1, n + 1) / 2),
+                        columns=[f"a{i}" for i in range(n)])
+
+
+def test_tail_parity_equalises_shares_of_es():
+    r = fat_tailed_returns()
+    w = allocation.tail_risk_parity_weights(r, 0.05)
+    share = attribution.component_es(r, w, 0.05)["share_of_es_%"]
+    assert w.sum() == pytest.approx(1.0) and (w > 0).all()
+    assert np.allclose(share, 25.0, atol=1.0)
+
+
+def test_tail_parity_ignores_scale_and_matches_variance_parity_for_gaussian_returns():
+    r = np.random.default_rng(2).multivariate_normal(
+        np.zeros(3), np.diag([1.0, 4.0, 9.0]) * 1e-4, size=40_000)
+    w = allocation.tail_risk_parity_weights(r, 0.05)
+    assert np.allclose(w, allocation.tail_risk_parity_weights(10 * r, 0.05))
+    assert np.allclose(w, allocation.risk_parity_weights(np.cov(r.T)), atol=0.01)
+
+
+def test_tail_parity_gives_less_weight_to_the_asset_with_crashes():
+    rng = np.random.default_rng(3)
+    r = rng.normal(0, 0.01, size=(5000, 2))
+    r[:, 1] -= np.where(rng.random(5000) < 0.02, 0.05, 0.0)
+    es_w = allocation.tail_risk_parity_weights(r, 0.025)
+    assert es_w[1] < allocation.risk_parity_weights(np.cov(r.T))[1] < 0.5
+
+
+def test_tail_parity_rejects_a_tail_that_is_too_short():
+    with pytest.raises(ValueError):
+        allocation.tail_risk_parity_weights(np.zeros((100, 4)), 0.025)
+
+
+def test_tail_parity_table_uses_only_estimation_days_for_weights():
+    r = fat_tailed_returns(m=1500)
+    changed = r.copy()
+    changed.iloc[1000:] *= 3
+    a = allocation.compare_tail_parity(r, 1000, np.full(4, 0.25), es_alpha=0.05)
+    b = allocation.compare_tail_parity(changed, 1000, np.full(4, 0.25), es_alpha=0.05)
+    pd.testing.assert_frame_equal(a.filter(like="weight_%", axis=0), b.filter(like="weight_%", axis=0))
