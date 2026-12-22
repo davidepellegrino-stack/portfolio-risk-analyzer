@@ -93,6 +93,11 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     tail.to_csv(tables_dir / f"{prefix}tail_risk_parity.csv", float_format="%.3f")
     print("\nTail risk parity\n", tail, sep="")
 
+    # How much of the difference between the two parity rules is sampling noise?
+    noise = allocation.bootstrap_parity_weights(asset_returns.iloc[:cfg.BURN_IN], cfg.ES_ALPHA, n_boot=500)
+    noise.to_csv(tables_dir / f"{prefix}parity_weight_bootstrap.csv", float_format="%.3f")
+    print("\nBootstrap of parity weights (500 draws of the estimation days)\n", noise, sep="")
+
     # The same idea with the weights re-estimated, and its VaR backtest through the five models.
     roll_port, roll_series = allocation.compare_rebalancing(
         asset_returns, cfg.BURN_IN, weights, cfg.VAR_ALPHA, cfg.ERC_WINDOW, cfg.ERC_STEP)

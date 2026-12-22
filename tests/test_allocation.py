@@ -222,3 +222,21 @@ def test_tail_parity_table_uses_only_estimation_days_for_weights():
     a = allocation.compare_tail_parity(r, 1000, np.full(4, 0.25), es_alpha=0.05)
     b = allocation.compare_tail_parity(changed, 1000, np.full(4, 0.25), es_alpha=0.05)
     pd.testing.assert_frame_equal(a.filter(like="weight_%", axis=0), b.filter(like="weight_%", axis=0))
+
+
+def test_bootstrap_parity_weights_is_reproducible_and_well_formed():
+    r = fat_tailed_returns(m=1000)
+    a = allocation.bootstrap_parity_weights(r, 0.05, n_boot=30, seed=1)
+    b = allocation.bootstrap_parity_weights(r, 0.05, n_boot=30, seed=1)
+    pd.testing.assert_frame_equal(a, b)
+    assert list(a.index) == list(r.columns)
+    for label in ("variance parity", "ES parity"):
+        assert a[f"{label}: weight_%"].sum() == pytest.approx(100.0)
+        assert (a[f"{label}: p5_%"] <= a[f"{label}: p95_%"]).all()
+        assert (a[f"{label}: sd_%"] > 0).all()
+
+
+def test_bootstrap_shows_tail_weights_are_noisier_than_variance_weights():
+    r = fat_tailed_returns(m=1000)
+    out = allocation.bootstrap_parity_weights(r, 0.025, n_boot=60, seed=2)
+    assert out["ES parity: sd_%"].mean() > out["variance parity: sd_%"].mean()

@@ -117,6 +117,34 @@ def compare_tail_parity(asset_returns: pd.DataFrame, n_est: int, equal_weights: 
     return pd.DataFrame(out)
 
 
+def bootstrap_parity_weights(est_returns: pd.DataFrame, es_alpha: float = 0.025,
+                             n_boot: int = 200, seed: int = 0) -> pd.DataFrame:
+    """How noisy are variance-parity and ES-parity weights? Resample the estimation days.
+
+    Days are drawn with replacement (iid, so volatility clustering is ignored) and both
+    sets of weights are refitted on each draw. Per asset: the weight on the original
+    sample, the bootstrap standard deviation and the 5%-95% range, in % of the portfolio.
+    """
+    est_returns = est_returns.dropna()
+    m, n = est_returns.shape
+    base_v = risk_parity_weights(est_returns.cov().to_numpy())
+    base_e = tail_risk_parity_weights(est_returns, es_alpha)
+    rng = np.random.default_rng(seed)
+    draws_v, draws_e = np.empty((n_boot, n)), np.empty((n_boot, n))
+    values = est_returns.to_numpy()
+    for b in range(n_boot):
+        sample = values[rng.integers(0, m, size=m)]
+        draws_v[b] = risk_parity_weights(np.cov(sample.T))
+        draws_e[b] = tail_risk_parity_weights(sample, es_alpha)
+    out = {}
+    for label, base, draws in (("variance parity", base_v, draws_v), ("ES parity", base_e, draws_e)):
+        out[f"{label}: weight_%"] = 100 * base
+        out[f"{label}: sd_%"] = 100 * draws.std(axis=0, ddof=1)
+        out[f"{label}: p5_%"] = 100 * np.percentile(draws, 5, axis=0)
+        out[f"{label}: p95_%"] = 100 * np.percentile(draws, 95, axis=0)
+    return pd.DataFrame(out, index=est_returns.columns)
+
+
 def min_variance_weights(cov) -> np.ndarray:
     """Long-only, fully invested weights with the smallest variance (SLSQP)."""
     cov = np.asarray(cov, dtype=float)
