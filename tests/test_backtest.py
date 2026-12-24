@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from scipy import stats
 
-from marketrisk import attribution, backtest, models, simulate, stress
+from marketrisk import attribution, backtest, config as cfg, models, simulate, stress
 
 
 def test_kupiec_is_zero_when_hit_rate_equals_alpha():
@@ -238,3 +238,13 @@ def test_z2_power_rejects_an_impossible_understatement(bad):
     one = pd.Series([0.02])
     with pytest.raises(ValueError):
         backtest.es_z2_power(one, one, 0.025, lambda rng, n: np.zeros((n, 1)), understatements=(bad,))
+
+
+def test_published_exceedances_can_be_counted_again():
+    """The daily returns and forecasts in results/ give the counts of the published table."""
+    returns = pd.read_csv(cfg.TABLES_DIR / "portfolio_returns.csv", index_col="Date")["portfolio"]
+    forecasts = pd.read_csv(cfg.TABLES_DIR / "forecasts.csv", header=[0, 1], index_col=0, skiprows=[2])
+    summary = pd.read_csv(cfg.TABLES_DIR / "backtest_summary.csv", index_col=0)
+    assert list(returns.index) == list(forecasts.index)
+    for model in summary.index:
+        assert (returns < -forecasts[model]["var_99"]).sum() == summary.loc[model, "exceedances"]

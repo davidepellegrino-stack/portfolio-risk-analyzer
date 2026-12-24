@@ -69,6 +69,8 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
 
     results.to_csv(tables_dir / f"{prefix}backtest_summary.csv", float_format="%.4f")
     pd.concat(forecasts, axis=1).to_csv(tables_dir / f"{prefix}forecasts.csv", float_format="%.6f")
+    # The realised returns the forecasts are tested on, so that every breach can be checked.
+    port.loc[oos].rename_axis("Date").to_csv(tables_dir / f"{prefix}portfolio_returns.csv", float_format="%.6f")
     garch_params.to_csv(tables_dir / f"{prefix}garch_parameters.csv", float_format="%.4f")
 
     scen = stress.historical_scenarios(asset_returns, weights, scenarios)

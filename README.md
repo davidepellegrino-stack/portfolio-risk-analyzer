@@ -210,6 +210,8 @@ tests/             known answers, hand calculations, no-look-ahead checks
 results/           tables and figures from the run described above
 ```
 
+`results/tables/portfolio_returns.csv` holds the daily return of the portfolio next to the forecasts in `forecasts.csv`, so anyone can count the exceedances again. The returns come from a new download on 24 December 2026 and give the same count for all five models.
+
 ## Tests
 
 The tests check numbers, not only that the code runs:
