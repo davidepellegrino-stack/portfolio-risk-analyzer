@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/davidepellegrino-stack/portfolio-risk-analyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/davidepellegrino-stack/portfolio-risk-analyzer/actions/workflows/ci.yml)
 
+**The main results with charts, in two minutes: [davide-pellegrino.github.io/market-risk-engine](https://davide-pellegrino.github.io/market-risk-engine/)**
+
 Five ways to forecast one-day 99% VaR and 97.5% Expected Shortfall for an equity portfolio, each tested against 2,028 days of realised P&L with the backtests a bank's model validation team would run.
 
 **Result.** The two normal models are rejected: 44 exceedances where 20 are expected. Plain historical simulation is rejected too. GARCH with Student-t tails and filtered historical simulation get the number of exceedances right (24 and 20), but their exceedances still cluster in March 2020 and April 2025, so neither passes every test cleanly.
