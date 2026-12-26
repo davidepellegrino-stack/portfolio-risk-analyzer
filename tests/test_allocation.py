@@ -262,3 +262,26 @@ def test_block_bootstrap_is_reproducible_and_keeps_weights_well_formed():
     pd.testing.assert_frame_equal(a, b)
     assert a["variance parity: weight_%"].sum() == pytest.approx(100.0)
     assert (a["ES parity: sd_%"] > 0).all()
+
+
+def test_bootstrap_oos_es_is_reproducible_and_brackets_the_point_estimate():
+    r = fat_tailed_returns(m=3000)
+    a = allocation.bootstrap_oos_es(r, 1000, np.full(4, 0.25), 0.05, n_boot=100, block=10, seed=3)
+    b = allocation.bootstrap_oos_es(r, 1000, np.full(4, 0.25), 0.05, n_boot=100, block=10, seed=3)
+    pd.testing.assert_frame_equal(a, b)
+    assert len(a) == 6
+    assert ((a["p5_%"] <= a["p95_%"])).all()
+    levels = a.iloc[:3]
+    assert ((levels["p5_%"] <= levels["historical_es_%"]) & (levels["historical_es_%"] <= levels["p95_%"])).all()
+
+
+def test_bootstrap_oos_es_point_estimate_matches_direct_calculation():
+    r = fat_tailed_returns(m=3000)
+    w = np.full(4, 0.25)
+    out = allocation.bootstrap_oos_es(r, 1000, w, 0.05, n_boot=20, block=10)
+    port = r.iloc[1000:] @ w
+    direct = -100 * port[port <= port.quantile(0.05)].mean()
+    assert out.loc["Equal weight", "historical_es_%"] == pytest.approx(direct)
+    diff = out.loc["Risk parity (ES) minus Equal weight", "historical_es_%"]
+    assert diff == pytest.approx(out.loc["Risk parity (ES)", "historical_es_%"] - direct)
+

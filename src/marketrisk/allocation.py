@@ -160,6 +160,50 @@ def bootstrap_parity_weights(est_returns: pd.DataFrame, es_alpha: float = 0.025,
     return pd.DataFrame(out, index=est_returns.columns)
 
 
+def _historical_es(x: np.ndarray, alpha: float) -> float:
+    """Historical ES in % of a return series: minus the mean of the days at or below the alpha quantile."""
+    return -100 * x[x <= np.quantile(x, alpha)].mean()
+
+
+def bootstrap_oos_es(asset_returns: pd.DataFrame, n_est: int, equal_weights: np.ndarray,
+                     es_alpha: float = 0.025, n_boot: int = 1000, block: int = 20,
+                     seed: int = 0) -> pd.DataFrame:
+    """Is the out-of-sample ES of the three allocations really different? Paired block bootstrap.
+
+    Weights are fitted once on the first n_est days. The remaining days are resampled in
+    blocks (the same days for every portfolio, so differences are paired) and the
+    historical ES is recomputed on each draw. One row per portfolio (ES, bootstrap
+    5%-95% range) and per difference (point estimate, range, share of draws below zero).
+    The weights themselves are not refitted, so only out-of-sample sampling noise shows.
+    """
+    est, oos = asset_returns.iloc[:n_est], asset_returns.iloc[n_est:].dropna()
+    book = {"Equal weight": np.asarray(equal_weights, dtype=float),
+            "Risk parity (variance)": risk_parity_weights(est.cov().to_numpy()),
+            "Risk parity (ES)": tail_risk_parity_weights(est, es_alpha)}
+    port = {name: oos.to_numpy() @ w for name, w in book.items()}
+    rng = np.random.default_rng(seed)
+    m = len(oos)
+    draws = {name: np.empty(n_boot) for name in book}
+    for b in range(n_boot):
+        idx = resample_days(rng, m, block)
+        for name, x in port.items():
+            draws[name][b] = _historical_es(x[idx], es_alpha)
+    rows = {}
+    for name, x in port.items():
+        rows[name] = {"historical_es_%": _historical_es(x, es_alpha),
+                      "p5_%": np.percentile(draws[name], 5), "p95_%": np.percentile(draws[name], 95),
+                      "share_of_draws_below_zero": np.nan}
+    for a, c in (("Risk parity (variance)", "Equal weight"),
+                 ("Risk parity (ES)", "Risk parity (variance)"),
+                 ("Risk parity (ES)", "Equal weight")):
+        d = draws[a] - draws[c]
+        rows[f"{a} minus {c}"] = {
+            "historical_es_%": _historical_es(port[a], es_alpha) - _historical_es(port[c], es_alpha),
+            "p5_%": np.percentile(d, 5), "p95_%": np.percentile(d, 95),
+            "share_of_draws_below_zero": float((d < 0).mean())}
+    return pd.DataFrame(rows).T
+
+
 def min_variance_weights(cov) -> np.ndarray:
     """Long-only, fully invested weights with the smallest variance (SLSQP)."""
     cov = np.asarray(cov, dtype=float)

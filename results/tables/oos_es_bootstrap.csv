@@ -1,0 +1,7 @@
+,historical_es_%,p5_%,p95_%,share_of_draws_below_zero
+Equal weight,3.718,2.884,4.653,
+Risk parity (variance),3.658,2.839,4.576,
+Risk parity (ES),3.640,2.832,4.582,
+Risk parity (variance) minus Equal weight,-0.060,-0.104,-0.016,0.983
+Risk parity (ES) minus Risk parity (variance),-0.018,-0.054,0.014,0.818
+Risk parity (ES) minus Equal weight,-0.078,-0.127,-0.033,0.999

@@ -105,6 +105,12 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     noise_block.to_csv(tables_dir / f"{prefix}parity_weight_bootstrap_block.csv", float_format="%.3f")
     print(f"\nBlock bootstrap of parity weights (blocks of {cfg.BOOT_BLOCK} days)\n", noise_block, sep="")
 
+    # And is the out-of-sample ES difference between the allocations more than noise?
+    oos_es = allocation.bootstrap_oos_es(
+        asset_returns, cfg.BURN_IN, weights, cfg.ES_ALPHA, n_boot=1000, block=cfg.BOOT_BLOCK)
+    oos_es.to_csv(tables_dir / f"{prefix}oos_es_bootstrap.csv", float_format="%.3f")
+    print("\nBlock bootstrap of the out-of-sample ES (1,000 draws)\n", oos_es, sep="")
+
     # The same idea with the weights re-estimated, and its VaR backtest through the five models.
     roll_port, roll_series = allocation.compare_rebalancing(
         asset_returns, cfg.BURN_IN, weights, cfg.VAR_ALPHA, cfg.ERC_WINDOW, cfg.ERC_STEP)
