@@ -34,6 +34,7 @@ GARCH_WINDOW = 1000             # rolling window for GARCH estimation
 GARCH_REFIT = 20                # re-estimate GARCH parameters every 20 trading days
 ERC_WINDOW = 250                # covariance look-back for rolling risk parity
 ERC_STEP = 60                   # re-estimate the risk-parity weights every 60 trading days
+BOOT_BLOCK = 20                # block length (trading days) of the block bootstrap of the parity weights
 COST_BPS = 10                   # assumed cost of each purchase or sale, in basis points of its value
 
 # Historical stress windows (inclusive dates).

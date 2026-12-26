@@ -117,13 +117,28 @@ def compare_tail_parity(asset_returns: pd.DataFrame, n_est: int, equal_weights: 
     return pd.DataFrame(out)
 
 
+def resample_days(rng: np.random.Generator, m: int, block: int = 1) -> np.ndarray:
+    """Row indices of one bootstrap sample of m days.
+
+    block = 1 draws days independently (iid). block > 1 is the circular block bootstrap:
+    runs of `block` consecutive days are drawn from random starting days (wrapping around
+    the end of the sample), which keeps volatility clustering inside each run.
+    """
+    if block <= 1:
+        return rng.integers(0, m, size=m)
+    starts = rng.integers(0, m, size=-(-m // block))
+    return ((starts[:, None] + np.arange(block)) % m).ravel()[:m]
+
+
 def bootstrap_parity_weights(est_returns: pd.DataFrame, es_alpha: float = 0.025,
-                             n_boot: int = 200, seed: int = 0) -> pd.DataFrame:
+                             n_boot: int = 200, seed: int = 0, block: int = 1) -> pd.DataFrame:
     """How noisy are variance-parity and ES-parity weights? Resample the estimation days.
 
-    Days are drawn with replacement (iid, so volatility clustering is ignored) and both
-    sets of weights are refitted on each draw. Per asset: the weight on the original
-    sample, the bootstrap standard deviation and the 5%-95% range, in % of the portfolio.
+    Days are drawn with replacement and both sets of weights are refitted on each draw.
+    With block = 1 the draws are iid and volatility clustering is ignored; with a longer
+    block the circular block bootstrap keeps it (see `resample_days`). Per asset: the
+    weight on the original sample, the bootstrap standard deviation and the 5%-95% range,
+    in % of the portfolio.
     """
     est_returns = est_returns.dropna()
     m, n = est_returns.shape
@@ -133,7 +148,7 @@ def bootstrap_parity_weights(est_returns: pd.DataFrame, es_alpha: float = 0.025,
     draws_v, draws_e = np.empty((n_boot, n)), np.empty((n_boot, n))
     values = est_returns.to_numpy()
     for b in range(n_boot):
-        sample = values[rng.integers(0, m, size=m)]
+        sample = values[resample_days(rng, m, block)]
         draws_v[b] = risk_parity_weights(np.cov(sample.T))
         draws_e[b] = tail_risk_parity_weights(sample, es_alpha)
     out = {}

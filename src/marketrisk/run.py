@@ -99,6 +99,11 @@ def main(refresh: bool = False, synthetic: bool = False) -> None:
     noise = allocation.bootstrap_parity_weights(asset_returns.iloc[:cfg.BURN_IN], cfg.ES_ALPHA, n_boot=500)
     noise.to_csv(tables_dir / f"{prefix}parity_weight_bootstrap.csv", float_format="%.3f")
     print("\nBootstrap of parity weights (500 draws of the estimation days)\n", noise, sep="")
+    # Same, drawing 20-day blocks so volatility clustering stays inside each draw.
+    noise_block = allocation.bootstrap_parity_weights(
+        asset_returns.iloc[:cfg.BURN_IN], cfg.ES_ALPHA, n_boot=500, block=cfg.BOOT_BLOCK)
+    noise_block.to_csv(tables_dir / f"{prefix}parity_weight_bootstrap_block.csv", float_format="%.3f")
+    print(f"\nBlock bootstrap of parity weights (blocks of {cfg.BOOT_BLOCK} days)\n", noise_block, sep="")
 
     # The same idea with the weights re-estimated, and its VaR backtest through the five models.
     roll_port, roll_series = allocation.compare_rebalancing(

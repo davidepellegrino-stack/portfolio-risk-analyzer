@@ -240,3 +240,25 @@ def test_bootstrap_shows_tail_weights_are_noisier_than_variance_weights():
     r = fat_tailed_returns(m=1000)
     out = allocation.bootstrap_parity_weights(r, 0.025, n_boot=60, seed=2)
     assert out["ES parity: sd_%"].mean() > out["variance parity: sd_%"].mean()
+
+
+def test_resample_days_iid_matches_plain_draw_and_blocks_are_runs():
+    m = 50
+    a = allocation.resample_days(np.random.default_rng(3), m, 1)
+    assert (a == np.random.default_rng(3).integers(0, m, size=m)).all()
+    idx = allocation.resample_days(np.random.default_rng(4), m, 10)
+    assert len(idx) == m and idx.min() >= 0 and idx.max() < m
+    # inside each block consecutive days follow each other (wrapping at the end)
+    for k in range(0, m, 10):
+        assert ((np.diff(idx[k:k + 10]) % m) == 1).all()
+    # a length that is not a multiple of the block is cut to m
+    assert len(allocation.resample_days(np.random.default_rng(5), 47, 10)) == 47
+
+
+def test_block_bootstrap_is_reproducible_and_keeps_weights_well_formed():
+    r = fat_tailed_returns(m=1000)
+    a = allocation.bootstrap_parity_weights(r, 0.05, n_boot=20, seed=1, block=20)
+    b = allocation.bootstrap_parity_weights(r, 0.05, n_boot=20, seed=1, block=20)
+    pd.testing.assert_frame_equal(a, b)
+    assert a["variance parity: weight_%"].sum() == pytest.approx(100.0)
+    assert (a["ES parity: sd_%"] > 0).all()
